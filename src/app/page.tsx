@@ -14,11 +14,14 @@ import { demoSectors } from "@/lib/demo";
 import { publicApi } from "@/lib/api";
 import { sectorSchema } from "@/lib/api-schemas";
 import type { Sector } from "@/types";
+import { isAppConfigured, isDemoMode } from "@/lib/runtime-config";
+import { ServiceUnavailable } from "@/components/ServiceUnavailable";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const demo = !process.env.NEXT_PUBLIC_API_URL;
+  if (!isAppConfigured()) return <ServiceUnavailable />;
+  const demo = isDemoMode();
   let sectors: Sector[] = demo ? demoSectors : [];
   let loadFailed = false;
   if (!demo) {
@@ -129,7 +132,7 @@ export default async function Home() {
       </main>
 
       <footer className="public-footer">
-        FHDOD · Escutar para cuidar melhor • Hospital Care Ouvidoria & Experiência
+        FHDOD · Escutar para cuidar melhor • Ouvidoria & Experiência
       </footer>
     </div>
   );

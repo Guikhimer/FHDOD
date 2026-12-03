@@ -6,10 +6,13 @@ import { DashboardCharts } from "@/components/DashboardCharts";
 import { RealtimeRefresh } from "@/components/RealtimeRefresh";
 import { DigitalClock } from "@/components/DigitalClock";
 import { getPublicMetrics } from "@/lib/dashboard";
+import { isAppConfigured, isDemoMode } from "@/lib/runtime-config";
+import { ServiceUnavailable } from "@/components/ServiceUnavailable";
 
 export const dynamic = "force-dynamic";
 
 export default async function TVWall() {
+  if (!isAppConfigured()) return <ServiceUnavailable />;
   const metrics = await getPublicMetrics();
   return (
     <main id="main" className="tv-wall min-h-screen bg-[#0c131e] text-slate-100 flex flex-col">
@@ -23,7 +26,7 @@ export default async function TVWall() {
           </div>
         </div>
         <div className="flex items-center gap-5">
-          <RealtimeRefresh demo={!process.env.NEXT_PUBLIC_API_URL} />
+          <RealtimeRefresh demo={isDemoMode()} />
           <DigitalClock />
           <Link href="/dashboard" className="hidden sm:inline-flex items-center gap-2 text-xs text-slate-300 hover:text-white">
             <ArrowLeft size={16} aria-hidden="true" /> Acesso da equipe

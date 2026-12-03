@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
 import { publicApi } from "@/lib/api";
 import { demoSectors } from "@/lib/demo";
+import { ServiceUnavailable } from "@/components/ServiceUnavailable";
 
 vi.mock("@/lib/api", () => ({ publicApi: vi.fn() }));
 
@@ -59,8 +60,9 @@ describe("public home page", () => {
     expect(html).not.toContain('href="/p/pronto-atendimento"');
   });
 
-  it("preserves demonstration links when no API is configured", async () => {
+  it("preserves demonstration links with explicit local opt-in", async () => {
     vi.stubEnv("NEXT_PUBLIC_API_URL", "");
+    vi.stubEnv("FHDOD_DEMO_MODE", "true");
 
     const html = renderToStaticMarkup(await Home());
 
@@ -70,5 +72,11 @@ describe("public home page", () => {
       expect(html).toContain(`href="/p/${sector.slug}?tablet=1"`);
     }
     expect(html).toContain("Ambiente de demonstração");
+  });
+  it("does not offer fake surveys when configuration is missing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "");
+    vi.stubEnv("FHDOD_DEMO_MODE", "false");
+    expect((await Home()).type).toBe(ServiceUnavailable);
+    expect(publicApi).not.toHaveBeenCalled();
   });
 });

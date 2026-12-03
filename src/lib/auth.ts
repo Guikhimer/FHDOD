@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { apiRequest } from "@/lib/api";
 import type { Profile } from "@/types";
 import { profileSchema } from "@/lib/api-schemas";
+import { isAppConfigured, isDemoMode } from "@/lib/runtime-config";
 export async function requireProfile(): Promise<Profile> {
-  if (!process.env.NEXT_PUBLIC_API_URL) {
+  if (isDemoMode()) {
     return { id: "demo-profile", full_name: "Equipe FHDOD (demonstração)", role: "admin", active: true, must_change_password: false };
   }
+  if (!isAppConfigured()) redirect("/login");
   let data: { id: string; full_name: string; role: Profile["role"]; active: boolean; mustChangePassword: boolean };
   try {
     data = await apiRequest("/auth/me", {}, profileSchema);

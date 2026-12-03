@@ -4,12 +4,13 @@ import { metricsSchema, sectorSchema } from "@/lib/api-schemas";
 import { filterDates } from "@/lib/filters";
 import { demoMetrics, demoSectors } from "@/lib/demo";
 import type { DashboardFilters, Metrics, Sector } from "@/types";
+import { isDemoMode } from "@/lib/runtime-config";
 export async function getSectors(): Promise<Sector[]> {
-  if (!process.env.NEXT_PUBLIC_API_URL) return demoSectors;
+  if (isDemoMode()) return demoSectors;
   return apiRequest<Sector[]>("/sectors", {}, sectorSchema.array());
 }
 export async function getMetrics(filters: DashboardFilters = {}): Promise<Metrics> {
-  if (!process.env.NEXT_PUBLIC_API_URL) {
+  if (isDemoMode()) {
     if (filters.sector || filters.from || filters.to)
       return {
         total: 0,
@@ -35,6 +36,6 @@ export async function getMetrics(filters: DashboardFilters = {}): Promise<Metric
   return apiRequest<Metrics>(`/dashboard/metrics?${query}`, {}, metricsSchema);
 }
 export async function getPublicMetrics(): Promise<Metrics> {
-  if (!process.env.NEXT_PUBLIC_API_URL) return demoMetrics;
+  if (isDemoMode()) return demoMetrics;
   return publicApi<Metrics>("/tv/metrics", {}, metricsSchema);
 }

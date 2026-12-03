@@ -4,6 +4,8 @@ import { demoSurvey } from "@/lib/demo";
 import { publicApi } from "@/lib/api";
 import { publicSurveySchema } from "@/lib/api-schemas";
 import type { Survey } from "@/types";
+import { getApiUrl, isAppConfigured, isDemoMode } from "@/lib/runtime-config";
+import { ServiceUnavailable } from "@/components/ServiceUnavailable";
 export const dynamic = "force-dynamic";
 export default async function SurveyPage({
   params,
@@ -14,8 +16,9 @@ export default async function SurveyPage({
 }) {
   const { slug } = await params;
   const { tablet } = await searchParams;
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-  const demo = !apiUrl;
+  if (!isAppConfigured()) return <ServiceUnavailable />;
+  const apiUrl = getApiUrl();
+  const demo = isDemoMode();
   let survey: Survey | null = demo ? demoSurvey(slug) : null;
   if (apiUrl) {
     try {

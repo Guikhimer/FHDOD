@@ -4,6 +4,7 @@ import { apiRequest } from "@/lib/api";
 import { requireProfile } from "@/lib/auth";
 import { filterDates, parseFilters } from "@/lib/filters";
 import { z } from "zod";
+import { isAppConfigured, isDemoMode } from "@/lib/runtime-config";
 const reportPageSchema = z.object({ items: z.array(z.object({
   id: z.uuid(), sector_id: z.uuid(), sector_name: z.string(), nps: z.number().int().min(0).max(10),
   attended_at: z.string().nullable(), created_at: z.string(),
@@ -14,13 +15,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type ReportRow = { id: string; sector_id: string; sector_name: string; nps: number; attended_at: string | null; created_at: string; answers: { questionId: string; questionText: string; score: number }[]; complaint: { comment: string | null; contact: string | null; contactConsent: boolean; status: string } | null };
 export async function GET(request: NextRequest) {
+  if (!isAppConfigured()) return NextResponse.json({ error: "Serviço temporariamente indisponível." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   const profile = await requireProfile();
   if (profile.role === "sector_manager") return NextResponse.json({ error: "Acesso não autorizado." }, { status: 403 });
   let filters;
   try { filters = parseFilters(Object.fromEntries(request.nextUrl.searchParams)); }
   catch { return NextResponse.json({ error: "Filtros inválidos." }, { status: 400 }); }
   try {
-    if (!process.env.NEXT_PUBLIC_API_URL) {
+    if (isDemoMode()) {
       const demoBook = new ExcelJS.Workbook();
       const demoSheet = demoBook.addWorksheet("Demonstração");
       demoSheet.addRow(["DADOS FICTÍCIOS · DEMONSTRAÇÃO"]);

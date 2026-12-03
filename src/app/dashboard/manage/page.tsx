@@ -26,6 +26,7 @@ import {
   questionSchema,
 } from "@/lib/api-schemas";
 import { z } from "zod";
+import { isDemoMode } from "@/lib/runtime-config";
 type Complaint = {
   id: string;
   comment: string | null;
@@ -38,7 +39,7 @@ export default async function Manage() {
   const profile = await requireProfile();
   if (profile.role === "sector_manager") redirect("/dashboard");
   const sectors = await getSectors();
-  const demo = !process.env.NEXT_PUBLIC_API_URL;
+  const demo = isDemoMode();
   let questions: Question[] = demoSurvey("pronto-atendimento")!.questions;
   let surveys: z.infer<typeof managedSurveySchema>[] = demoSectors.map((sector) => ({
     id: sector.id,

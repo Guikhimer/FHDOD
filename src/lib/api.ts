@@ -1,12 +1,13 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { getApiUrl } from "@/lib/runtime-config";
 
-const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
 
 export type ApiError = { error?: { code?: string; message?: string; requestId?: string } };
 
 async function request<T>(path: string, init: RequestInit, authenticated: boolean, schema?: z.ZodType<T>): Promise<T> {
+  const baseUrl = getApiUrl();
   if (!baseUrl) throw new Error("API não configurada.");
   const jar = await cookies();
   const accessToken = jar.get("fhdod_access")?.value;

@@ -2,7 +2,11 @@ import Link from "next/link";
 import { Brand } from "@/components/Brand";
 import { ActionForm } from "@/components/ActionForm";
 import { login } from "@/app/auth/actions";
+import { isAppConfigured, isDemoMode } from "@/lib/runtime-config";
+import { ServiceUnavailable } from "@/components/ServiceUnavailable";
+export const dynamic = "force-dynamic";
 export default function Login() {
+  if (!isAppConfigured()) return <ServiceUnavailable />;
   return (
     <div className="auth-shell">
       <header>
@@ -24,7 +28,7 @@ export default function Login() {
             required
           />
         </ActionForm>
-        {!process.env.NEXT_PUBLIC_API_URL && (
+        {isDemoMode() && (
           <p className="demo-note">
             O ambiente ainda está em demonstração. <Link href="/dashboard">Explorar painel</Link>
           </p>
