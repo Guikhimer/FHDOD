@@ -11,7 +11,7 @@
 | Ouvidoria | `GET /complaints`, `PATCH /complaints/{id}` |
 | Exportação | `GET /reports/responses` paginado; o Next compõe arquivo Excel |
 
-As definições detalhadas estão no [contrato da API](../backend-FHDOD/docs/API.md) e no JSON servido por `/api/docs/json` no backend.
+As definições detalhadas estão no [contrato da API](../../backend-FHDOD/docs/API.md) e no JSON servido por `/api/docs/json` no backend.
 
 ## Regras confirmadas e aplicadas
 
@@ -19,7 +19,7 @@ As definições detalhadas estão no [contrato da API](../backend-FHDOD/docs/API
 - Contas novas são criadas pelo Admin com senha temporária e obrigadas a trocá-la no primeiro acesso. Não há convite por e-mail nesta versão; senha inicial deve ser compartilhada por canal seguro.
 - NPS 0–10 é obrigatório. Notas de 1–5 são opcionais. A submissão usa `Idempotency-Key` (UUID) e envia em `attendedAt` a data/hora capturada do aparelho ao iniciar a avaliação, convertida para ISO UTC. Reenvios preservam esse instante; novas avaliações capturam outro.
 - O frontend só inclui contato com consentimento. O backend mantém a validação final e decide o registro de Ouvidoria.
-- Turnos não são coletados nem filtrados nesta fase. A coluna antiga `shift` permanece nula nas submissões novas.
+- Turnos não são coletados nem filtrados nesta fase. O checkout da API principal consultado em 03/12/2026 calcula `shift` internamente a partir do instante recebido; a afirmação anterior de que ficaria nulo estava desatualizada. Nenhum campo ou filtro de turno foi adicionado ao frontend.
 - TV Wall pública carrega apenas indicadores agregados; relatos, telefones e respostas individuais não são renderizados.
 - A exportação Excel contém respostas e notas históricas; a aba de Ouvidoria (comentários/contatos) só é gerada para Admin e Ouvidoria.
 - A exportação segue o limite de offset da API (até 100.100 respostas por arquivo); ao atingir o teto, o frontend retorna erro e exige filtros para não entregar uma planilha parcial como completa.

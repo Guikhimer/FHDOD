@@ -119,7 +119,7 @@ Não haverá cópia de código dos projetos de referência. A implementação da
 | `npm run typecheck` | Aprovado |
 | `npm run lint` | Aprovado |
 | `npm run build` | Aprovado, Next 16.3.8; rotas geradas sem erro |
-| `npm run test:e2e` com CI=1 | Em execução; resultado será registrado antes da implementação |
+| `npm run test:e2e` com CI=1 | Sete cenários chegaram ao marcador de término sem falha reportada, mas o processo ficou preso no encerramento e foi interrompido com saída 1. Resultado global inconclusivo, não considerado aprovado. |
 
 Os testes de banco usam PGlite em memória e o SQL histórico Supabase: não comprovam o backend REST vigente. E2E usa demonstração local e mock para Libras; não grava dados reais e não comprova o serviço externo de tradução nem produção.
 

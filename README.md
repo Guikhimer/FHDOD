@@ -17,7 +17,9 @@ Configure `NEXT_PUBLIC_API_URL` para a origem HTTP da API (por exemplo, `http://
 npm run dev
 ```
 
-Abra `http://localhost:3000`. Sem `NEXT_PUBLIC_API_URL`, as páginas usam dados demonstrativos e nenhuma avaliação é persistida. Consulte [API.md do backend](../backend-FHDOD/docs/API.md) e [SECURITY.md](../backend-FHDOD/docs/SECURITY.md) para contratos e configuração da API.
+Abra `http://localhost:3000`. Sem `NEXT_PUBLIC_API_URL`, o serviço fica indisponível: nenhuma avaliação é confirmada e nenhum acesso administrativo demonstrativo é liberado. Consulte [API.md do backend](../backend-FHDOD/docs/API.md) e [SECURITY.md](../backend-FHDOD/docs/SECURITY.md) para contratos e configuração da API.
+
+Para explorar a demonstração **somente em desenvolvimento**, deixe `NEXT_PUBLIC_API_URL` vazia e defina `FHDOD_DEMO_MODE=true` no ambiente local. Nenhuma avaliação é armazenada ou enviada ao hospital. Em produção, a demonstração permanece desabilitada mesmo com essa variável. Com uma API configurada, ela sempre tem precedência. Não altere arquivos de ambiente existentes sem revisar sua configuração.
 
 | Rota | Uso |
 | --- | --- |
@@ -31,6 +33,10 @@ Abra `http://localhost:3000`. Sem `NEXT_PUBLIC_API_URL`, as páginas usam dados 
 | `/tv-wall` | Painel público somente com indicadores agregados |
 
 Na tela inicial, `GET /api/v1/sectors/public` fornece os setores ativos com pesquisa publicada, sem exigir login. Cada cartão permite responder à pesquisa ou abrir o modo totem. Se a API falhar ou não houver pesquisas disponíveis, a página exibe uma mensagem correspondente.
+
+No tablet, após dois minutos sem interação, um aviso oferece 30 segundos para continuar. Expirar ou escolher recomeçar remove as escolhas, o contato e a chave de envio da memória da tela. Durante uma submissão pendente esse aviso não é exibido; a requisição tem timeout e não é apresentada como sucesso se a confirmação falhar. O reinício após a conclusão continua usando o intervalo configurado pela pesquisa.
+
+A confirmação real mostra a referência UUID devolvida pela API, inclusive em reenvios idempotentes. Essa referência identifica o registro; não existe consulta pública de andamento/protocolo. A demonstração não gera referência fictícia.
 
 ## Sessão e dados
 
@@ -64,5 +70,11 @@ npm run build
 npm exec playwright install chromium
 npm run test:e2e
 ```
+
+O E2E padrão inicia uma demonstração local explícita e não reaproveita um servidor já aberto. Se o ambiente restringir o encerramento de processos, inicie `node scripts/test-server.mjs 3101` e execute os testes em outro terminal com `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3101`; encerre o servidor depois. Use essa opção somente com um servidor de testes controlado.
+
+`npm run test:configuration` faz um build de produção sem API, inicia um servidor local e verifica que demonstração, envio e acesso administrativo ficam bloqueados. Ele não acessa a API externa. **Depois desse smoke test, execute `npm run build` para recompor o artefato com sua configuração habitual; não implante o build de configuração ausente.**
+
+A preparação, os contratos verificados e os resultados desta evolução estão em [Estado inicial](docs/SUPER_PROJECT_BASELINE.md) e [Fase 1](docs/SUPER_PROJECT_PHASE_1.md).
 
 Consulte [Arquitetura](docs/ARCHITECTURE.md), [lacunas de migração](docs/API_MIGRATION_GAPS.md), [validação](docs/VALIDATION.md) e [Gitflow](docs/GITFLOW.md). O frontend não provisiona Aiven nem implanta serviços externos.
