@@ -17,7 +17,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:configuration": "node scripts/verify-unconfigured.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",
