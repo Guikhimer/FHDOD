@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -22,11 +30,9 @@ import { Button } from "@/components/ui/button";
 import { Brand } from "@/components/Brand";
 import { RatingFace, ratingLabels } from "@/components/RatingFace";
 import type { Survey } from "@/types";
-
-type Step =
-  | { type: "rating"; id: string; text: string; general: boolean }
-  | { type: "nps"; text: string }
-  | { type: "complaint" };
+import { initialSurveyState, surveyReducer, surveySteps } from "@/lib/survey-flow";
+import { surveyReceiptSchema } from "@/lib/survey-receipt";
+import { TabletInactivity } from "@/components/TabletInactivity";
 
 const QUICK_TAGS = [
   "Equipe muito atenciosa e carinhosa",
@@ -46,68 +52,51 @@ export function SurveyForm({
   tablet?: boolean;
 }) {
   const [zoom, setZoom] = useState(0);
-  const [started, setStarted] = useState(false);
-  const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [nps, setNps] = useState<number | null>(null);
-  const [comment, setComment] = useState("");
-  const [contact, setContact] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [wantsContact, setWantsContact] = useState<boolean>(false);
-  const [sending, setSending] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState("");
+  const [state, dispatch] = useReducer(surveyReducer, undefined, initialSurveyState);
+  const {
+    started,
+    step,
+    answers,
+    nps,
+    comment,
+    contact,
+    consent,
+    wantsContact,
+    sending,
+    done,
+    error,
+    receipt,
+  } = state;
   const [remaining, setRemaining] = useState(survey.tablet_reset_seconds);
-  const [protocol, setProtocol] = useState("");
-
-  const submissionId = useRef<string | null>(null);
-  const attendedAt = useRef<string | null>(null);
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const instanceId = useId();
 
   const low = Object.values(answers).some((value) => value < 3);
 
-  const steps: Step[] = [
-    ...survey.questions
-      .filter((q) => q.kind === "rating")
-      .map((q) => ({ type: "rating" as const, id: q.id, text: q.text, general: !q.sector_id })),
-    {
-      type: "nps",
-      text:
-        survey.questions.find((q) => q.kind === "nps")?.text ||
-        "De 0 a 10, quanto você recomendaria este hospital?",
-    },
-    ...(low ? [{ type: "complaint" as const }] : []),
-  ];
-
+  const steps = surveySteps(survey, answers);
   const current = steps[step];
 
+  const setComment = (value: string) => dispatch({ type: "comment", value });
+  const setContact = (value: string) => dispatch({ type: "contact", value });
+  const setConsent = (value: boolean) => dispatch({ type: "consent", value });
+  const setWantsContact = (value: boolean) => dispatch({ type: "wantsContact", value });
+  const setNps = (value: number | null) => dispatch({ type: "nps", value });
+  const setError = (value: string) => dispatch({ type: "error", value });
+
   const reset = useCallback(() => {
-    setStarted(false);
-    setStep(0);
-    setAnswers({});
-    setNps(null);
-    setComment("");
-    setContact("");
-    setConsent(false);
-    setWantsContact(false);
-    setDone(false);
-    setError("");
+    if (busy.current) return;
+    dispatch({ type: "reset" });
     setRemaining(survey.tablet_reset_seconds);
-    setProtocol("");
-    submissionId.current = null;
-    attendedAt.current = null;
-    busy.current = false;
+    window.speechSynthesis?.cancel();
   }, [survey.tablet_reset_seconds]);
 
   function startSurvey() {
-    attendedAt.current ??= new Date().toISOString();
-    setStarted(true);
+    dispatch({ type: "start", attendedAt: new Date().toISOString() });
   }
 
   useEffect(() => {
-    if (started || done) heading.current?.focus();
+    heading.current?.focus();
   }, [started, step, done]);
 
   useEffect(() => {
@@ -129,7 +118,8 @@ export function SurveyForm({
     if (!digits) return "";
     if (digits.length <= 2) return `(${digits}`;
     if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-    if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    if (digits.length <= 10)
+      return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
     return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
   }
 
@@ -181,7 +171,7 @@ export function SurveyForm({
     }
 
     if (step < steps.length - 1) {
-      setStep(step + 1);
+      dispatch({ type: "advance", lastStep: steps.length - 1 });
       return;
     }
 
@@ -196,8 +186,8 @@ export function SurveyForm({
     }
 
     busy.current = true;
-    setSending(true);
-    submissionId.current ??= crypto.randomUUID();
+    const submissionId = state.submissionId ?? crypto.randomUUID();
+    dispatch({ type: "sending", submissionId });
 
     try {
       const response = await fetch(`/api/surveys/${survey.sector_slug}`, {
@@ -205,10 +195,15 @@ export function SurveyForm({
         signal: AbortSignal.timeout(20000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          submissionId: submissionId.current,
-          attendedAt: attendedAt.current,
+          submissionId,
+          attendedAt: state.attendedAt,
           nps,
-          answers: Object.entries(answers).map(([question_id, value]) => ({ question_id, value, question_text: survey.questions.find((question) => question.id === question_id)?.text ?? "" })),
+          answers: Object.entries(answers).map(([question_id, value]) => ({
+            question_id,
+            value,
+            question_text:
+              survey.questions.find((question) => question.id === question_id)?.text ?? "",
+          })),
           comment: low ? comment : "",
           contact: low ? contact : "",
           consent: low && consent,
@@ -218,26 +213,17 @@ export function SurveyForm({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
 
-      // Gerar protocolo institucional amigável
-      const randomNum = Math.floor(10000 + Math.random() * 90000);
-      setProtocol(tablet ? `#PA-${randomNum}` : `#QR-${randomNum}`);
-
-      setDone(true);
-      setAnswers({});
-      attendedAt.current = null;
-      setComment("");
-      setContact("");
-      setConsent(false);
-      setNps(null);
+      dispatch({ type: "success", receipt: surveyReceiptSchema.parse(result) });
     } catch (err) {
-      setError(
-        err instanceof Error && err.name === "Error"
-          ? err.message
-          : "Não conseguimos enviar. Confira a conexão e tente novamente. Suas escolhas foram mantidas.",
-      );
+      dispatch({
+        type: "failure",
+        error:
+          err instanceof Error && err.name === "Error"
+            ? err.message
+            : "Não foi possível confirmar o envio. Confira a conexão e tente novamente. Suas escolhas foram mantidas.",
+      });
     } finally {
       busy.current = false;
-      setSending(false);
     }
   }
 
@@ -254,7 +240,7 @@ export function SurveyForm({
         <div className="hidden md:flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f2f4f6] border border-[#e0e3e5] shadow-inner text-[#0f3854]">
           <span className="w-2.5 h-2.5 rounded-full bg-[#da2f37] animate-pulse" />
           <span className="font-semibold text-sm">
-            {survey.sector_name} {tablet ? "• Totem 02" : "• Totem Virtual QR"}
+            {survey.sector_name} {tablet ? "• Totem" : "• Avaliação pelo link"}
           </span>
         </div>
 
@@ -299,9 +285,7 @@ export function SurveyForm({
       </header>
 
       {demo && (
-        <div className="demo-strip">
-          Demonstração · suas respostas não serão armazenadas.
-        </div>
+        <div className="demo-strip">Demonstração · suas respostas não serão armazenadas.</div>
       )}
 
       <main id="main" className="survey-main">
@@ -325,8 +309,12 @@ export function SurveyForm({
                 </span>
               </div>
 
-              <h1 className="font-extrabold text-3xl sm:text-4xl lg:text-5xl text-[#da2f37] tracking-tight mb-4">
-                Bem-vindo(a) ao Hospital Care.
+              <h1
+                ref={heading}
+                tabIndex={-1}
+                className="font-extrabold text-3xl sm:text-4xl lg:text-5xl text-[#da2f37] tracking-tight mb-4"
+              >
+                Bem-vindo(a) à FHDOD.
               </h1>
 
               <p className="lead max-w-2xl text-xl text-[#424750] mb-8 leading-relaxed">
@@ -351,7 +339,9 @@ export function SurveyForm({
                   </div>
                   <div>
                     <h3 className="font-bold text-lg text-[#191c1e]">Contato opcional</h3>
-                    <p className="text-sm text-[#424750]">Você pode responder sem informar dados de contato.</p>
+                    <p className="text-sm text-[#424750]">
+                      Você pode responder sem informar dados de contato.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -383,7 +373,7 @@ export function SurveyForm({
                 <Heart size={44} strokeWidth={1.8} aria-hidden="true" />
               </div>
               <p className="eyebrow">CANAL OFICIAL E SEGURO</p>
-              <h1>
+              <h1 ref={heading} tabIndex={-1}>
                 Sua opinião cuida de
                 <br />
                 quem cuida de você.
@@ -394,10 +384,12 @@ export function SurveyForm({
 
               <div className="welcome-facts">
                 <span>
-                  <Check aria-hidden="true" className="text-[#da2f37]" /> Rápido e simples (&lt; 1 min)
+                  <Check aria-hidden="true" className="text-[#da2f37]" /> Rápido e simples (&lt; 1
+                  min)
                 </span>
                 <span>
-                  <LockKeyhole aria-hidden="true" className="text-[#da2f37]" /> Contato opcional e protegido
+                  <LockKeyhole aria-hidden="true" className="text-[#da2f37]" /> Contato opcional e
+                  protegido
                 </span>
               </div>
 
@@ -428,16 +420,17 @@ export function SurveyForm({
             </h1>
 
             <p className="text-lg text-[#424750] max-w-md mx-auto mb-5 leading-relaxed">
-              {demo
-                ? "Você concluiu a demonstração da pesquisa. As escolhas foram registradas no ambiente de testes."
+              {receipt?.demonstration
+                ? "Você concluiu a demonstração da pesquisa. Nenhuma avaliação foi armazenada ou enviada ao hospital."
                 : "Sua opinião foi registrada com sucesso e ajuda diretamente a aprimorar o atendimento aos nossos pacientes."}
             </p>
 
-            {/* Badge de Protocolo Anônimo */}
-            <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#eceef0] border border-[#c2c6d2] text-[#0f3854] font-semibold text-sm mb-6 shadow-inner">
-              <ShieldCheck size={20} className="text-[#10b981]" />
-              <span>Protocolo: {protocol || "#QR-94218"}</span>
-            </div>
+            {receipt && !receipt.demonstration && (
+              <div className="survey-receipt inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#eceef0] border border-[#c2c6d2] text-[#0f3854] font-semibold text-sm mb-6 shadow-inner">
+                <ShieldCheck size={20} className="text-[#10b981]" />
+                <span>Referência do registro: {receipt.id}</span>
+              </div>
+            )}
 
             {/* Inatividade e Auto-Reset com Anel SVG (Tela 8) */}
             {tablet && (
@@ -461,10 +454,17 @@ export function SurveyForm({
                       }
                     />
                   </svg>
-                  <span className="absolute font-bold text-xl text-[#da2f37]">{remaining}</span>
+                  <span aria-hidden="true" className="absolute font-bold text-xl text-[#da2f37]">
+                    {remaining}
+                  </span>
                 </div>
-                <p className="text-sm text-[#424750] font-medium" role="status">
-                  A tela reiniciará automaticamente em <strong>{remaining}s</strong> para garantir sua privacidade.
+                <p className="sr-only" role="status">
+                  A tela reiniciará em {survey.tablet_reset_seconds} segundos para proteger suas
+                  informações.
+                </p>
+                <p className="text-sm text-[#424750] font-medium" aria-hidden="true">
+                  A tela reiniciará automaticamente em <strong>{remaining}s</strong> para garantir
+                  sua privacidade.
                 </p>
                 <Button
                   variant="warm"
@@ -544,17 +544,14 @@ export function SurveyForm({
                   const value = i + 1;
                   const isSelected = answers[current.id] === value;
                   return (
-                    <label
-                      className={`rating-option ${isSelected ? "selected" : ""}`}
-                      key={value}
-                    >
+                    <label className={`rating-option ${isSelected ? "selected" : ""}`} key={value}>
                       <input
                         type="radio"
                         className="choice-input"
                         name={current.id}
                         value={value}
                         checked={isSelected}
-                        onChange={() => setAnswers({ ...answers, [current.id]: value })}
+                        onChange={() => dispatch({ type: "answer", id: current.id, value })}
                         disabled={sending}
                       />
                       <RatingFace value={value} size={tablet ? 72 : 56} />
@@ -574,13 +571,7 @@ export function SurveyForm({
                 <Button
                   variant="ghost"
                   className="clear-rating"
-                  onClick={() =>
-                    setAnswers((old) => {
-                      const copy = { ...old };
-                      delete copy[current.id];
-                      return copy;
-                    })
-                  }
+                  onClick={() => dispatch({ type: "answer", id: current.id, value: null })}
                   disabled={!answers[current.id] || sending}
                 >
                   Limpar resposta
@@ -594,10 +585,7 @@ export function SurveyForm({
                 <legend className="sr-only">Nota de recomendação obrigatória, de 0 a 10</legend>
                 <div className="nps-grid">
                   {Array.from({ length: 11 }, (_, value) => (
-                    <label
-                      key={value}
-                      className={`nps-option ${nps === value ? "selected" : ""}`}
-                    >
+                    <label key={value} className={`nps-option ${nps === value ? "selected" : ""}`}>
                       <input
                         className="choice-input"
                         type="radio"
@@ -647,8 +635,12 @@ export function SurveyForm({
                       <Check size={16} strokeWidth={3} />
                     </div>
                     <div>
-                      <strong className="block text-base">Não precisa, prefiro manter anônimo</strong>
-                      <span className="text-xs">Sua opinião será contabilizada sem identificação pessoal.</span>
+                      <strong className="block text-base">
+                        Não precisa, prefiro manter anônimo
+                      </strong>
+                      <span className="text-xs">
+                        Sua opinião será contabilizada sem identificação pessoal.
+                      </span>
                     </div>
                   </button>
 
@@ -669,8 +661,12 @@ export function SurveyForm({
                       <Check size={16} strokeWidth={3} />
                     </div>
                     <div>
-                      <strong className="block text-base">Sim, quero receber retorno da Ouvidoria</strong>
-                      <span className="text-xs">Informe seu telefone ou WhatsApp para acolhimento da equipe.</span>
+                      <strong className="block text-base">
+                        Sim, quero receber retorno da Ouvidoria
+                      </strong>
+                      <span className="text-xs">
+                        Informe seu telefone ou WhatsApp para acolhimento da equipe.
+                      </span>
                     </div>
                   </button>
                 </div>
@@ -710,7 +706,10 @@ export function SurveyForm({
                 {/* Campo de Telefone e Teclado Virtual (apenas se optou por retorno) */}
                 {wantsContact && (
                   <div className="bg-[#f7f9fb] p-4 rounded-2xl border border-[#c2c6d2] mt-2">
-                    <label htmlFor={`${instanceId}-contact`} className="flex items-center gap-2 mb-2">
+                    <label
+                      htmlFor={`${instanceId}-contact`}
+                      className="flex items-center gap-2 mb-2"
+                    >
                       <Phone size={18} className="text-[#da2f37]" />
                       <span>Telefone ou WhatsApp com DDD</span>
                     </label>
@@ -778,7 +777,8 @@ export function SurveyForm({
                         disabled={sending}
                       />
                       <span className="text-sm">
-                        Autorizo a ouvidoria a usar este telefone exclusivamente para retorno sobre esta avaliação.
+                        Autorizo a ouvidoria a usar este telefone exclusivamente para retorno sobre
+                        esta avaliação.
                       </span>
                     </label>
                   </div>
@@ -786,7 +786,9 @@ export function SurveyForm({
 
                 <p className="privacy-note mt-3">
                   <LockKeyhole size={18} aria-hidden="true" className="text-[#da2f37]" />
-                  <span>Protegido conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018 - LGPD).</span>
+                  <span>
+                    Protegido conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018 - LGPD).
+                  </span>
                 </p>
               </div>
             )}
@@ -804,8 +806,7 @@ export function SurveyForm({
                 disabled={sending}
                 onClick={() => {
                   setError("");
-                  if (step === 0) setStarted(false);
-                  else setStep(step - 1);
+                  dispatch({ type: "back" });
                 }}
               >
                 <ArrowLeft aria-hidden="true" /> Voltar
@@ -835,6 +836,9 @@ export function SurveyForm({
           <span>FHDOD · Escutar para cuidar melhor • Contato opcional</span>
         </footer>
       </main>
+      {tablet && started && !done && !sending && (
+        <TabletInactivity activityKey={step} onReset={reset} />
+      )}
     </div>
   );
 }

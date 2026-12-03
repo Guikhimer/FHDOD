@@ -101,7 +101,7 @@ test("submission preserves the device timestamp and retry identifier", async ({ 
         release = resolve;
       });
       await route.fulfill({ status: 503, json: { error: "Falha de conexão. Tente novamente." } });
-    } else await route.fulfill({ status: 200, json: { ok: true } });
+    } else await route.fulfill({ status: 200, json: { ok: true, demonstration: false, id: "22222222-2222-4222-8222-222222222222", repeated: true } });
   });
   await startSurvey(page);
   await page.clock.setFixedTime(new Date(deviceTime.getTime() + 5 * 60_000));
