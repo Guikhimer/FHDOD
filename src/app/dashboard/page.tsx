@@ -3,7 +3,7 @@ import { Download, ArrowUpRight, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MetricsCards } from "@/components/MetricsCards";
 import { DashboardCharts } from "@/components/DashboardCharts";
-import { getMetrics, getSectors } from "@/lib/dashboard";
+import { getMetrics, getSectors, getTags } from "@/lib/dashboard";
 import { requireProfile } from "@/lib/auth";
 import { parseFilters } from "@/lib/filters";
 import { number } from "@/lib/utils";
@@ -22,7 +22,7 @@ export default async function Dashboard({
     }
   })();
   const filters = result.filters;
-  const [metrics, sectors] = await Promise.all([getMetrics(filters), getSectors()]);
+  const [metrics, sectors, tags] = await Promise.all([getMetrics(filters), getSectors(), getTags()]);
   const query = new URLSearchParams(
     Object.entries(filters).filter(([, v]) => !!v) as [string, string][],
   ).toString();
@@ -53,6 +53,13 @@ export default async function Dashboard({
                 {s.name}
               </option>
             ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="tagId">Tag</label>
+          <select id="tagId" name="tagId" defaultValue={filters.tagId || ""}>
+            <option value="">Todas as tags</option>
+            {tags.filter((tag) => tag.active).map((tag) => <option key={tag.id} value={tag.id}>{tag.label}</option>)}
           </select>
         </div>
         <div>

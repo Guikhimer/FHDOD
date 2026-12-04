@@ -28,14 +28,6 @@ type Step =
   | { type: "nps"; text: string }
   | { type: "complaint" };
 
-const QUICK_TAGS = [
-  "Equipe muito atenciosa e carinhosa",
-  "Atendimento médico humanizado",
-  "Ambiente limpo e higienizado",
-  "Demora no tempo de espera",
-  "Falta de informação sobre o fluxo",
-];
-
 export function SurveyForm({
   survey,
   demo,
@@ -49,6 +41,9 @@ export function SurveyForm({
   const [started, setStarted] = useState(false);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [selectedTags, setSelectedTags] = useState<Record<string, string[]>>({});
+  const [otherSelected, setOtherSelected] = useState<Record<string, boolean>>({});
+  const [otherDescriptions, setOtherDescriptions] = useState<Record<string, string>>({});
   const [nps, setNps] = useState<number | null>(null);
   const [comment, setComment] = useState("");
   const [contact, setContact] = useState("");
@@ -61,7 +56,6 @@ export function SurveyForm({
   const [protocol, setProtocol] = useState("");
 
   const submissionId = useRef<string | null>(null);
-  const attendedAt = useRef<string | null>(null);
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const instanceId = useId();
@@ -87,6 +81,9 @@ export function SurveyForm({
     setStarted(false);
     setStep(0);
     setAnswers({});
+    setSelectedTags({});
+    setOtherSelected({});
+    setOtherDescriptions({});
     setNps(null);
     setComment("");
     setContact("");
@@ -97,14 +94,10 @@ export function SurveyForm({
     setRemaining(survey.tablet_reset_seconds);
     setProtocol("");
     submissionId.current = null;
-    attendedAt.current = null;
     busy.current = false;
   }, [survey.tablet_reset_seconds]);
 
-  function startSurvey() {
-    attendedAt.current ??= new Date().toISOString();
-    setStarted(true);
-  }
+  function startSurvey() { setStarted(true); }
 
   useEffect(() => {
     if (started || done) heading.current?.focus();
@@ -149,12 +142,6 @@ export function SurveyForm({
     setContact("");
   }
 
-  function handleTagClick(tagText: string) {
-    if (comment.includes(tagText)) return;
-    const updated = comment.trim() ? `${comment.trim()} • ${tagText}` : tagText;
-    setComment(updated);
-  }
-
   function handleAudioHelp() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -177,6 +164,11 @@ export function SurveyForm({
 
     if (current.type === "nps" && nps === null) {
       setError("Escolha uma nota de 0 a 10 para continuar.");
+      return;
+    }
+
+    if (current.type === "rating" && otherSelected[current.id] && !otherDescriptions[current.id]?.trim()) {
+      setError("Descreva brevemente o motivo selecionado em Outros ou desmarque essa opção.");
       return;
     }
 
@@ -206,9 +198,8 @@ export function SurveyForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           submissionId: submissionId.current,
-          attendedAt: attendedAt.current,
           nps,
-          answers: Object.entries(answers).map(([question_id, value]) => ({ question_id, value, question_text: survey.questions.find((question) => question.id === question_id)?.text ?? "" })),
+          answers: Object.entries(answers).map(([question_id, value]) => ({ question_id, value, question_text: survey.questions.find((question) => question.id === question_id)?.text ?? "", tag_ids: selectedTags[question_id] ?? [], ...(otherSelected[question_id] && otherDescriptions[question_id]?.trim() ? { other_description: otherDescriptions[question_id].trim() } : {}) })),
           comment: low ? comment : "",
           contact: low ? contact : "",
           consent: low && consent,
@@ -224,7 +215,9 @@ export function SurveyForm({
 
       setDone(true);
       setAnswers({});
-      attendedAt.current = null;
+      setSelectedTags({});
+      setOtherSelected({});
+      setOtherDescriptions({});
       setComment("");
       setContact("");
       setConsent(false);
@@ -538,6 +531,7 @@ export function SurveyForm({
 
             {/* 4.1 ESCALA CSAT (1 A 5 CARINHAS) - Telas 2 e 7 */}
             {current.type === "rating" && (
+              <>
               <fieldset className="rating-options">
                 <legend className="sr-only">{current.text}</legend>
                 {ratingLabels.map((label, i) => {
@@ -554,7 +548,15 @@ export function SurveyForm({
                         name={current.id}
                         value={value}
                         checked={isSelected}
-                        onChange={() => setAnswers({ ...answers, [current.id]: value })}
+                        onChange={() => {
+                          setAnswers({ ...answers, [current.id]: value });
+                          const cutoff = Math.max(0, ...(survey.questions.find((q) => q.id === current.id)?.tags ?? []).map((tag) => tag.triggerMaxScore));
+                          if (value > cutoff) {
+                            setSelectedTags((old) => ({ ...old, [current.id]: [] }));
+                            setOtherSelected((old) => ({ ...old, [current.id]: false }));
+                            setOtherDescriptions((old) => ({ ...old, [current.id]: "" }));
+                          }
+                        }}
                         disabled={sending}
                       />
                       <RatingFace value={value} size={tablet ? 72 : 56} />
@@ -586,6 +588,27 @@ export function SurveyForm({
                   Limpar resposta
                 </Button>
               </fieldset>
+              {(() => {
+                const questionTags = survey.questions.find((q) => q.id === current.id)?.tags ?? [];
+                const cutoff = Math.max(0, ...questionTags.map((tag) => tag.triggerMaxScore));
+                if (!questionTags.length || !answers[current.id] || answers[current.id]! > cutoff) return null;
+                return <section className="mt-4 rounded-2xl border border-[#e0e3e5] bg-white p-4" aria-live="polite" aria-label="Motivos da avaliação">
+                  <p className="mb-3 font-semibold text-[#191c1e]">Quer indicar o que aconteceu? (opcional)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {questionTags.filter((tag) => answers[current.id]! <= tag.triggerMaxScore).map((tag) => {
+                      const checked = (selectedTags[current.id] ?? []).includes(tag.id);
+                      return <button key={tag.id} type="button" aria-pressed={checked} disabled={sending} onClick={() => setSelectedTags((old) => ({ ...old, [current.id]: checked ? (old[current.id] ?? []).filter((id) => id !== tag.id) : [...(old[current.id] ?? []), tag.id] }))} className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${checked ? "border-[#da2f37] bg-[#ffedec] text-[#9b1c23]" : "border-[#c2c6d2] bg-[#f7f9fb] text-[#191c1e]"}`}>
+                        {checked ? "✓ " : "+ "}{tag.label}
+                      </button>;
+                    })}
+                    <button type="button" aria-pressed={!!otherSelected[current.id]} disabled={sending} onClick={() => setOtherSelected((old) => ({ ...old, [current.id]: !old[current.id] }))} className={`min-h-11 rounded-full border px-4 py-2 text-sm font-medium ${otherSelected[current.id] ? "border-[#da2f37] bg-[#ffedec] text-[#9b1c23]" : "border-[#c2c6d2] bg-[#f7f9fb] text-[#191c1e]"}`}>{otherSelected[current.id] ? "✓ Outros" : "+ Outros"}</button>
+                  </div>
+                  {otherSelected[current.id] && <label className="mt-3 block text-sm font-medium">Conte brevemente
+                    <textarea className="mt-1 w-full rounded-xl border border-[#c2c6d2] p-3" maxLength={500} rows={2} value={otherDescriptions[current.id] ?? ""} disabled={sending} onChange={(event) => setOtherDescriptions((old) => ({ ...old, [current.id]: event.target.value }))} />
+                  </label>}
+                </section>;
+              })()}
+              </>
             )}
 
             {/* 4.2 ESCALA NUMÉRICA NPS (0 A 10) */}
@@ -673,25 +696,6 @@ export function SurveyForm({
                       <span className="text-xs">Informe seu telefone ou WhatsApp para acolhimento da equipe.</span>
                     </div>
                   </button>
-                </div>
-
-                {/* Pills de Sugestão Rápida para o Comentário */}
-                <div className="mb-2">
-                  <label className="block text-sm font-semibold text-[#191c1e] mb-2">
-                    Toque para adicionar frases prontas ao seu relato:
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {QUICK_TAGS.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => handleTagClick(tag)}
-                        className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#f2f4f6] hover:bg-[#ffedec] hover:text-[#da2f37] text-[#191c1e] border border-[#e0e3e5] transition-all active:scale-95 shadow-sm"
-                      >
-                        + {tag}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <label htmlFor={`${instanceId}-comment`}>

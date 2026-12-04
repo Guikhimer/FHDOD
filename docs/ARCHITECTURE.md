@@ -21,10 +21,10 @@ O frontend não abre conexão PostgreSQL e não contém credenciais Supabase ope
 
 ## Fluxos de dados
 
-- **Pesquisa pública:** Server Component carrega setor e questões ativas via `GET /surveys/public/{slug}`. O Route Handler valida a submissão, verifica origem e tamanho e repassa `Idempotency-Key` ao backend. NPS 0–10 é obrigatório; notas 1–5 são opcionais. `attendedAt` guarda a data/hora capturada do aparelho ao iniciar a avaliação, enviada em ISO UTC e preservada em reenvios, distinta de `created_at`. Não há campos de data/hora para digitação; cada nova avaliação captura outro instante. O servidor da API mantém `shift` nulo; plantões estão fora do escopo atual.
+- **Pesquisa pública:** Server Component carrega setor e questões ativas via `GET /surveys/public/{slug}`, incluindo tags ativas ligadas às perguntas e seus limites de nota. O Route Handler valida a submissão, verifica origem e tamanho e repassa `Idempotency-Key` ao backend. NPS 0–10 é obrigatório; notas 1–5 são opcionais. `attended_at` e `created_at` são gravados pelo PostgreSQL em UTC no envio; o relógio do aparelho não é aceito como fonte definitiva. O turno é calculado no banco a partir do instante da submissão em `America/Sao_Paulo`.
 - **Dashboard:** Server Components consultam métricas e setores. O backend calcula escopo de gestores, filtros e agregados.
 - **Ouvidoria e gestão:** Server Actions validam os dados com Zod e usam endpoints REST. Usuário novo é criado pelo Admin com senha temporária, hash Argon2id no backend e troca obrigatória no primeiro acesso. A senha temporária é definida pelo Admin e deve ser compartilhada por canal seguro.
-- **Excel:** Route Handler do Next pagina respostas do backend e gera planilhas de respostas e notas. Comentários/contatos entram somente para Admin e Ouvidoria. Gestores não têm acesso a esse endpoint.
+- **Excel:** Route Handler do Next pagina respostas do backend e gera planilhas de respostas, notas e tags. Comentários/contatos entram somente para Admin e Ouvidoria. Gestores não têm acesso a esse endpoint.
 - **TV Wall:** rota pública `/tv-wall`; consome `/tv/metrics`, que devolve somente agregados. Não renderiza amostras, comentários, telefones ou respostas individuais.
 
 ## Modelo de negócio preservado

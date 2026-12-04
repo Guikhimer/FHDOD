@@ -7,8 +7,9 @@
 | Sessão | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `PATCH /auth/password`, `GET /auth/me` |
 | Pesquisa pública | `GET /surveys/public/{slug}`, `POST /surveys/public/{slug}/responses` com `Idempotency-Key` |
 | Indicadores | `GET /dashboard/metrics`, `GET /sectors`, `GET /tv/metrics` |
-| Administração | `POST /sectors`, `GET/POST /surveys`, `DELETE /surveys/{id}`, `GET/POST /questions`, `PATCH /questions/{id}`, `GET/PUT /settings/notifications`, `GET/POST /users` |
+| Administração | `POST /sectors`, `GET/POST /surveys`, `DELETE /surveys/{id}`, `GET/POST /questions`, `PATCH /questions/{id}`, `GET/POST /tags`, `PATCH /tags/{id}`, `GET/PUT /settings/notifications`, `GET/POST /users` |
 | Ouvidoria | `GET /complaints`, `PATCH /complaints/{id}` |
+| Auditoria | `GET /audit` (Admin) |
 | Exportação | `GET /reports/responses` paginado; o Next compõe arquivo Excel |
 
 As definições detalhadas estão no [contrato da API](../backend-FHDOD/docs/API.md) e no JSON servido por `/api/docs/json` no backend.
@@ -17,7 +18,7 @@ As definições detalhadas estão no [contrato da API](../backend-FHDOD/docs/API
 
 - Admin tem acesso total e pode criar contas. Ouvidoria pode operar globalmente, exceto criar contas. Gestores consultam somente o dashboard dos setores autorizados, sem gestão, exportação, comentários ou contatos.
 - Contas novas são criadas pelo Admin com senha temporária e obrigadas a trocá-la no primeiro acesso. Não há convite por e-mail nesta versão; senha inicial deve ser compartilhada por canal seguro.
-- NPS 0–10 é obrigatório. Notas de 1–5 são opcionais. A submissão usa `Idempotency-Key` (UUID) e envia em `attendedAt` a data/hora capturada do aparelho ao iniciar a avaliação, convertida para ISO UTC. Reenvios preservam esse instante; novas avaliações capturam outro.
+- NPS 0–10 é obrigatório. Notas de 1–5 são opcionais. A submissão usa `Idempotency-Key` (UUID); os instantes de recebimento são gravados pelo PostgreSQL em UTC. O frontend não envia o relógio do aparelho como fonte definitiva.
 - O frontend só inclui contato com consentimento. O backend mantém a validação final e decide o registro de Ouvidoria.
 - Turnos não são coletados nem filtrados nesta fase. A coluna antiga `shift` permanece nula nas submissões novas.
 - TV Wall pública carrega apenas indicadores agregados; relatos, telefones e respostas individuais não são renderizados.

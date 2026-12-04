@@ -15,13 +15,13 @@ export async function createSector(_state: FormState, form: FormData): Promise<F
   if (await canManage()) return { error: "Ação não autorizada." };
   const parsed = z.object({ name: z.string().trim().min(2).max(100), slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(100) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return failure;
-  try { await apiRequest("/sectors", { method: "POST", body: JSON.stringify(parsed.data) }); revalidatePath("/dashboard/manage"); return { success: "Setor criado." }; } catch { return failure; }
+  try { await apiRequest("/sectors", { method: "POST", body: JSON.stringify(parsed.data) }); revalidatePath("/dashboard/manage/[section]", "page"); return { success: "Setor criado." }; } catch { return failure; }
 }
 export async function createSurvey(_state: FormState, form: FormData): Promise<FormState> {
   if (await canManage()) return { error: "Ação não autorizada." };
   const parsed = z.object({ sector_id: z.uuid(), title: z.string().trim().min(2).max(150), tablet_reset_seconds: z.coerce.number().int().min(10).max(120) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return failure;
-  try { await apiRequest("/surveys", { method: "POST", body: JSON.stringify(parsed.data) }); revalidatePath("/dashboard/manage"); revalidatePath("/"); revalidatePath("/p/[slug]", "page"); return { success: "Pesquisa publicada." }; } catch { return { error: "Não foi possível publicar. O setor pode já ter uma pesquisa publicada." }; }
+  try { await apiRequest("/surveys", { method: "POST", body: JSON.stringify(parsed.data) }); revalidatePath("/dashboard/manage/[section]", "page"); revalidatePath("/"); revalidatePath("/p/[slug]", "page"); return { success: "Pesquisa publicada." }; } catch { return { error: "Não foi possível publicar. O setor pode já ter uma pesquisa publicada." }; }
 }
 export async function deleteSurvey(_state: FormState, form: FormData): Promise<FormState> {
   if (await canManage()) return { error: "Ação não autorizada." };
@@ -30,7 +30,7 @@ export async function deleteSurvey(_state: FormState, form: FormData): Promise<F
   if (!parsed.success) return { error: "Confirme a pesquisa que deseja excluir." };
   try {
     await apiRequest(`/surveys/${parsed.data.id}`, { method: "DELETE" });
-    revalidatePath("/dashboard/manage");
+    revalidatePath("/dashboard/manage/[section]", "page");
     revalidatePath("/");
     revalidatePath("/p/[slug]", "page");
     return { success: "Pesquisa excluída. As avaliações recebidas foram preservadas." };
@@ -40,14 +40,40 @@ export async function deleteSurvey(_state: FormState, form: FormData): Promise<F
 }
 export async function createQuestion(_state: FormState, form: FormData): Promise<FormState> {
   if (await canManage()) return { error: "Ação não autorizada." };
-  const parsed = z.object({ text: z.string().trim().min(3).max(300), position: z.coerce.number().int().min(0).max(1000), sector_id: z.uuid().nullable() }).safeParse({ ...Object.fromEntries(form), sector_id: form.get("sector_id") || null });
+  const tagIds = z.array(z.uuid()).max(30).safeParse(form.getAll("tag_ids"));
+  const threshold = z.coerce.number().int().min(1).max(4).safeParse(form.get("trigger_max_score") ?? "2");
+  const parsed = z.object({ text: z.string().trim().min(3).max(300), position: z.coerce.number().int().min(0).max(1000), sector_id: z.uuid().nullable() }).safeParse({ text: form.get("text"), position: form.get("position"), sector_id: form.get("sector_id") || null });
+  if (!parsed.success || !tagIds.success || !threshold.success) return failure;
+  try { await apiRequest("/questions", { method: "POST", body: JSON.stringify({ ...parsed.data, tags: tagIds.data.map((id) => ({ id, triggerMaxScore: threshold.data })) }) }); revalidatePath("/dashboard/manage/[section]", "page"); return { success: "Pergunta adicionada." }; } catch { return failure; }
+}
+export async function updateQuestionTags(_state: FormState, form: FormData): Promise<FormState> {
+  if (await canManage()) return { error: "Ação não autorizada." };
+  const id = z.uuid().safeParse(form.get("id"));
+  const tagIds = z.array(z.uuid()).max(30).safeParse(form.getAll("tag_ids"));
+  const threshold = z.coerce.number().int().min(1).max(4).safeParse(form.get("trigger_max_score"));
+  if (!id.success || !tagIds.success || !threshold.success) return failure;
+  try {
+    await apiRequest(`/questions/${id.data}`, { method: "PATCH", body: JSON.stringify({ tags: tagIds.data.map((tagId) => ({ id: tagId, triggerMaxScore: threshold.data })) }) });
+    revalidatePath("/dashboard/manage/[section]", "page"); revalidatePath("/p/[slug]", "page");
+    return { success: "Tags da pergunta atualizadas." };
+  } catch { return failure; }
+}
+export async function createTag(_state: FormState, form: FormData): Promise<FormState> {
+  if (await canManage()) return { error: "Ação não autorizada." };
+  const parsed = z.object({ label: z.string().trim().min(2).max(100) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return failure;
-  try { await apiRequest("/questions", { method: "POST", body: JSON.stringify(parsed.data) }); revalidatePath("/dashboard/manage"); return { success: "Pergunta adicionada." }; } catch { return failure; }
+  try { await apiRequest("/tags", { method: "POST", body: JSON.stringify(parsed.data) }); revalidatePath("/dashboard/manage/[section]", "page"); return { success: "Tag cadastrada." }; } catch { return failure; }
+}
+export async function updateTag(_state: FormState, form: FormData): Promise<FormState> {
+  if (await canManage()) return { error: "Ação não autorizada." };
+  const parsed = z.object({ id: z.uuid(), label: z.string().trim().min(2).max(100), active: z.enum(["true", "false"]) }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return failure;
+  try { await apiRequest(`/tags/${parsed.data.id}`, { method: "PATCH", body: JSON.stringify({ label: parsed.data.label, active: parsed.data.active === "true" }) }); revalidatePath("/dashboard/manage/[section]", "page"); revalidatePath("/p/[slug]", "page"); return { success: "Tag atualizada." }; } catch { return failure; }
 }
 export async function archiveQuestion(_state: FormState, form: FormData): Promise<FormState> {
   if (await canManage()) return { error: "Ação não autorizada." };
   const id = z.uuid().safeParse(form.get("id")); if (!id.success) return failure;
-  try { await apiRequest(`/questions/${id.data}`, { method: "PATCH", body: JSON.stringify({ active: false }) }); revalidatePath("/dashboard/manage"); return { success: "Pergunta desativada." }; } catch { return failure; }
+  try { await apiRequest(`/questions/${id.data}`, { method: "PATCH", body: JSON.stringify({ active: false }) }); revalidatePath("/dashboard/manage/[section]", "page"); return { success: "Pergunta desativada." }; } catch { return failure; }
 }
 export async function inviteUser(_state: FormState, form: FormData): Promise<FormState> {
   if (await canManage(true)) return { error: "Somente Admin pode criar logins." };
@@ -70,7 +96,7 @@ export async function inviteUser(_state: FormState, form: FormData): Promise<For
       temporaryPassword: parsed.data.temporary_password,
       sectorIds: sectorIds.data,
     }) });
-    revalidatePath("/dashboard/manage");
+    revalidatePath("/dashboard/manage/[section]", "page");
     return { success: "Conta criada. Entregue a senha temporária por um canal seguro; a troca será exigida no primeiro acesso." };
   } catch { return failure; }
 }
@@ -79,11 +105,11 @@ export async function saveSettings(_state: FormState, form: FormData): Promise<F
   const emails = String(form.get("emails") || "").split(/[\s,;]+/).filter(Boolean);
   const parsed = z.array(z.email()).max(20).safeParse(emails); const enabled = form.get("enabled") === "on";
   if (!parsed.success || (enabled && !emails.length)) return { error: "Informe destinatários válidos para ativar os avisos." };
-  try { await apiRequest("/settings/notifications", { method: "PUT", body: JSON.stringify({ notification_emails: parsed.data, notifications_enabled: enabled }) }); revalidatePath("/dashboard/manage"); return { success: "Preferências salvas." }; } catch { return failure; }
+  try { await apiRequest("/settings/notifications", { method: "PUT", body: JSON.stringify({ notification_emails: parsed.data, notifications_enabled: enabled }) }); revalidatePath("/dashboard/manage/[section]", "page"); return { success: "Preferências salvas." }; } catch { return failure; }
 }
 export async function updateComplaint(_state: FormState, form: FormData): Promise<FormState> {
   if (await canManage()) return { error: "Ação não autorizada." };
   const parsed = z.object({ id: z.uuid(), status: z.enum(["open", "in_progress", "closed"]) }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return failure;
-  try { await apiRequest(`/complaints/${parsed.data.id}`, { method: "PATCH", body: JSON.stringify({ status: parsed.data.status }) }); revalidatePath("/dashboard/manage"); return { success: "Situação atualizada." }; } catch { return failure; }
+  try { await apiRequest(`/complaints/${parsed.data.id}`, { method: "PATCH", body: JSON.stringify({ status: parsed.data.status }) }); revalidatePath("/dashboard/manage/[section]", "page"); return { success: "Situação atualizada." }; } catch { return failure; }
 }
