@@ -940,25 +940,6 @@ fieldset {
 .sidebar nav a.active {
   box-shadow: inset 3px 0 #a6dfc5;
 }
-.sidebar nav details > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  min-height: 44px;
-  border-radius: 8px;
-  color: #d7e2e8;
-  font-size: 0.9rem;
-  font-weight: 700;
-  cursor: pointer;
-  list-style: none;
-}
-.sidebar nav details > summary::-webkit-details-marker { display: none; }
-.sidebar nav details[open] > summary,
-.sidebar nav details > summary:hover { background: #203f4c; color: #fff; }
-.sidebar nav details > div { display: grid; gap: 2px; padding-left: 10px; }
-.sidebar nav details a { min-height: 42px; padding: 9px 10px; font-size: 0.87rem; }
 .audit-list { display: grid; }
 .audit-list article { display: grid; gap: 5px; padding: 16px 4px; border-bottom: 1px solid #e0e3e5; }
 .audit-list time, .audit-list small, .audit-list span { color: #536c7c; font-size: 0.88rem; }
@@ -2904,6 +2885,7 @@ textarea:focus {
   position: sticky;
   top: 0;
   height: 100vh;
+  overflow-y: auto;
   width: 252px;
   flex-basis: 252px;
   padding: 26px 18px 20px;
@@ -2930,8 +2912,14 @@ textarea:focus {
   min-height: 46px;
   padding: 10px 12px;
   border-radius: 9px;
+  border: 1px solid rgba(212, 225, 230, 0.14);
+  background: #204959;
   color: #d4e1e6;
   font-size: 0.9rem;
+}
+
+.sidebar nav a > svg {
+  flex-shrink: 0;
 }
 
 .sidebar nav a:hover,

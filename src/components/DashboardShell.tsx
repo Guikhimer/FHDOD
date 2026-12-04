@@ -9,7 +9,6 @@ import {
   ArrowUpRight,
   LogOut,
   ShieldCheck,
-  ChevronDown,
   ClipboardCheck,
   MessageSquareWarning,
   Tags,
@@ -32,32 +31,29 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   const path = usePathname();
-  const groups = [
-    { label: "Visão geral", icon: LayoutDashboard, hrefs: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
-    ...(profile.role === "sector_manager" ? [] : [
-      { label: "Avaliações", icon: ClipboardList, hrefs: [
-        { href: "/dashboard/manage#surveys", label: "Formulários", icon: ClipboardCheck },
-        { href: "/dashboard/manage#questions", label: "Perguntas", icon: ClipboardList },
-        { href: "/dashboard/manage#tags", label: "Tags", icon: Tags },
-      ] },
-      { label: "Ouvidoria", icon: MessageSquareWarning, hrefs: [
-        { href: "/dashboard/manage#ouvidoria", label: "Manifestações e pendências", icon: MessageSquareWarning },
-      ] },
-      { label: "Relatórios", icon: FileSpreadsheet, hrefs: [
-        { href: "/dashboard", label: "Indicadores por setor", icon: LayoutDashboard },
-        { href: "/dashboard", label: "Exportações", icon: FileSpreadsheet },
-      ] },
-      { label: "Configurações", icon: Settings, hrefs: [
-        { href: "/dashboard/manage#settings", label: "Configurações gerais", icon: Settings },
-        { href: "/dashboard/manage#sectors", label: "Setores", icon: Building2 },
-        { href: "/dashboard/manage#users", label: "Usuários", icon: Users, adminOnly: true as const },
-      ] },
-      ...(profile.role === "admin" ? [{ label: "Auditoria", icon: ScrollText, hrefs: [
-        { href: "/dashboard/audit", label: "Histórico de alterações", icon: ScrollText },
-      ] }] : []),
-    ]),
-    { label: "Painel público", icon: Monitor, hrefs: [{ href: "/tv-wall", label: "TV Wall", icon: Monitor }] },
+  const links = [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    ...(profile.role === "sector_manager"
+      ? []
+      : [
+          { href: "/dashboard/manage/surveys", label: "Formulários", icon: ClipboardCheck },
+          { href: "/dashboard/manage/questions", label: "Perguntas", icon: ClipboardList },
+          { href: "/dashboard/manage/tags", label: "Tags", icon: Tags },
+          { href: "/dashboard/manage/ouvidoria", label: "Ouvidoria", icon: MessageSquareWarning },
+          { href: "/dashboard", label: "Indicadores por setor", icon: LayoutDashboard },
+          { href: "/dashboard", label: "Exportações", icon: FileSpreadsheet },
+          { href: "/dashboard/manage/settings", label: "Configurações gerais", icon: Settings },
+          { href: "/dashboard/manage/sectors", label: "Setores", icon: Building2 },
+          ...(profile.role === "admin"
+            ? [
+                { href: "/dashboard/manage/users", label: "Usuários", icon: Users },
+                { href: "/dashboard/audit", label: "Auditoria", icon: ScrollText },
+              ]
+            : []),
+        ]),
+    { href: "/tv-wall", label: "TV Wall", icon: Monitor },
   ];
+  const currentLink = links.find((item) => item.href === path);
   if (path === "/dashboard/tv-wall") return <>{children}</>;
   return (
     <div className="dashboard-shell">
@@ -65,14 +61,17 @@ export function DashboardShell({
         <Brand dark />
         <div className="sidebar-caption">ESCUTAR PARA CUIDAR MELHOR</div>
         <nav aria-label="Área da equipe">
-          {groups.map(({ label, icon: Icon, hrefs }) => {
-            const visibleLinks = hrefs.filter((item) => !("adminOnly" in item && item.adminOnly && profile.role !== "admin"));
-            const active = visibleLinks.some((item) => item.href.split("#")[0] === path);
-            return <details key={label} open={active}>
-              <summary><span className="flex items-center gap-3"><Icon size={19} aria-hidden="true" />{label}</span><ChevronDown size={16} aria-hidden="true" /></summary>
-              <div>{visibleLinks.map(({ href, label: itemLabel, icon: ItemIcon }) => <Link key={href + itemLabel} href={href} className={path === href.split("#")[0] ? "active" : ""} aria-current={path === href.split("#")[0] && !href.includes("#") ? "page" : undefined}><ItemIcon size={18} aria-hidden="true" />{itemLabel}</Link>)}</div>
-            </details>;
-          })}
+          {links.map((item) => (
+            <Link
+              key={item.href + item.label}
+              href={item.href}
+              className={item === currentLink ? "active" : ""}
+              aria-current={item === currentLink ? "page" : undefined}
+            >
+              <item.icon size={19} aria-hidden="true" />
+              {item.label}
+            </Link>
+          ))}
         </nav>
         <div className="sidebar-bottom">
           <Link href="/">
@@ -84,7 +83,13 @@ export function DashboardShell({
             </span>
             <div>
               <strong>{profile.full_name || "Equipe FHDOD"}</strong>
-              <small>{profile.role === "admin" ? "Admin" : profile.role === "ombudsman" ? "Ouvidoria" : "Gestor de setor"}</small>
+              <small>
+                {profile.role === "admin"
+                  ? "Admin"
+                  : profile.role === "ombudsman"
+                    ? "Ouvidoria"
+                    : "Gestor de setor"}
+              </small>
             </div>
           </div>
           {!demo && (
