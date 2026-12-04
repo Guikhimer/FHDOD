@@ -15,7 +15,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!apiUrl) return NextResponse.json({ ok: true, demonstration: true }, { headers: { "Cache-Control": "no-store" } });
   const response = await fetch(`${apiUrl}/api/v1/surveys/public/${encodeURIComponent(slug)}/responses`, {
     method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "Idempotency-Key": parsed.data.submissionId },
-    body: JSON.stringify({ attendedAt: parsed.data.attendedAt, npsScore: parsed.data.nps, answers: parsed.data.answers.map((answer) => ({ questionId: answer.question_id, score: answer.value, questionText: answer.question_text })), ...(parsed.data.comment || parsed.data.contact ? { complaint: { comment: parsed.data.comment || null, contact: parsed.data.contact || undefined, consent: parsed.data.consent } } : {}) }),
+    body: JSON.stringify({ npsScore: parsed.data.nps, answers: parsed.data.answers.map((answer) => ({ questionId: answer.question_id, score: answer.value, questionText: answer.question_text, tagIds: answer.tag_ids, otherDescription: answer.other_description })), ...(parsed.data.comment || parsed.data.contact ? { complaint: { comment: parsed.data.comment || null, contact: parsed.data.contact || undefined, consent: parsed.data.consent } } : {}) }),
   });
   if (!response.ok) return NextResponse.json({ error: response.status === 429 ? "Aguarde um pouco e tente novamente." : "Não foi possível enviar. Suas respostas foram mantidas." }, { status: response.status === 429 ? 429 : 400 });
   return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });

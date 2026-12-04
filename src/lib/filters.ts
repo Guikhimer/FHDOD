@@ -4,6 +4,7 @@ const date = z.iso.date().optional();
 export const filtersSchema = z
   .object({
     sector: z.uuid().optional(),
+    tagId: z.uuid().optional(),
     from: date,
     to: date,
   })

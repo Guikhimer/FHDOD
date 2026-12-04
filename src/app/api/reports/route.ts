@@ -7,12 +7,12 @@ import { z } from "zod";
 const reportPageSchema = z.object({ items: z.array(z.object({
   id: z.uuid(), sector_id: z.uuid(), sector_name: z.string(), nps: z.number().int().min(0).max(10),
   attended_at: z.string().nullable(), created_at: z.string(),
-  answers: z.array(z.object({ questionId: z.uuid(), questionText: z.string(), score: z.number().int().min(1).max(5) })),
+  answers: z.array(z.object({ questionId: z.uuid(), questionText: z.string(), score: z.number().int().min(1).max(5), tags: z.array(z.object({ label: z.string().nullable(), description: z.string().nullable() })).default([]) })),
   complaint: z.object({ comment: z.string().nullable(), contact: z.string().nullable(), contactConsent: z.boolean(), status: z.enum(["open", "in_progress", "closed"]) }).nullable(),
 })), limit: z.number(), offset: z.number() });
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-type ReportRow = { id: string; sector_id: string; sector_name: string; nps: number; attended_at: string | null; created_at: string; answers: { questionId: string; questionText: string; score: number }[]; complaint: { comment: string | null; contact: string | null; contactConsent: boolean; status: string } | null };
+type ReportRow = { id: string; sector_id: string; sector_name: string; nps: number; attended_at: string | null; created_at: string; answers: { questionId: string; questionText: string; score: number; tags: { label: string | null; description: string | null }[] }[]; complaint: { comment: string | null; contact: string | null; contactConsent: boolean; status: string } | null };
 export async function GET(request: NextRequest) {
   const profile = await requireProfile();
   if (profile.role === "sector_manager") return NextResponse.json({ error: "Acesso não autorizado." }, { status: 403 });
@@ -34,6 +34,8 @@ export async function GET(request: NextRequest) {
     const { from, to } = filterDates(filters);
     const query = new URLSearchParams();
     if (filters.sector) query.set("sectorId", filters.sector);
+    const tagId = request.nextUrl.searchParams.get("tagId");
+    if (tagId && z.uuid().safeParse(tagId).success) query.set("tagId", tagId);
     if (from) query.set("from", from);
     if (to) query.set("to", to);
     const rows: ReportRow[] = [];
@@ -49,8 +51,8 @@ export async function GET(request: NextRequest) {
     responses.addRow(["ID", "Setor", "Data do atendimento", "Data do envio", "NPS (0 a 10)"]);
     for (const row of rows) responses.addRow([row.id, row.sector_name, row.attended_at ? new Date(row.attended_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "", new Date(row.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }), row.nps]);
     const answers = book.addWorksheet("Notas das perguntas");
-    answers.addRow(["Resposta", "Pergunta", "Nota (1 a 5)"]);
-    for (const row of rows) for (const answer of row.answers ?? []) answers.addRow([row.id, answer.questionText, answer.score]);
+    answers.addRow(["Resposta", "Pergunta", "Nota (1 a 5)", "Tags", "Descrição de Outros"]);
+    for (const row of rows) for (const answer of row.answers ?? []) answers.addRow([row.id, answer.questionText, answer.score, answer.tags.map((tag) => tag.label).filter(Boolean).join(", "), answer.tags.map((tag) => tag.description).filter(Boolean).join("; ")]);
     if (profile.role === "admin" || profile.role === "ombudsman") {
       const complaints = book.addWorksheet("Ouvidoria");
       complaints.addRow(["Resposta", "Comentário", "Contato", "Consentimento", "Status"]);

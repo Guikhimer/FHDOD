@@ -7,12 +7,14 @@ export type Profile = {
   must_change_password: boolean;
 };
 export type Sector = { id: string; name: string; slug: string; active: boolean };
+export type Tag = { id: string; label: string; active: boolean };
 export type Question = {
   id: string;
   text: string;
   kind: "rating" | "nps";
   sector_id: string | null;
   position: number;
+  tags?: { id: string; label: string; triggerMaxScore: number }[];
 };
 export type Survey = {
   id: string;
@@ -41,4 +43,4 @@ export type Metrics = {
     average: number | null;
   }[];
 };
-export type DashboardFilters = { sector?: string; from?: string; to?: string };
+export type DashboardFilters = { sector?: string; from?: string; to?: string; tagId?: string };

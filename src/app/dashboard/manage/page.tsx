@@ -16,6 +16,9 @@ import {
   inviteUser,
   saveSettings,
   updateComplaint,
+  createTag,
+  updateTag,
+  updateQuestionTags,
 } from "./actions";
 import type { Question } from "@/types";
 import {
@@ -24,6 +27,7 @@ import {
   managedUserSchema,
   notificationSettingsSchema,
   questionSchema,
+  tagSchema,
 } from "@/lib/api-schemas";
 import { z } from "zod";
 type Complaint = {
@@ -32,9 +36,11 @@ type Complaint = {
   contact: string | null;
   status: string;
   created_at: string;
+  tags: { questionId: string; label: string; description: string | null }[];
 };
 type ManagedUser = { id: string; email: string; full_name: string; role: "admin" | "ombudsman" | "sector_manager"; active: boolean; mustChangePassword: boolean; created_at: string };
-export default async function Manage() {
+export default async function Manage({ searchParams }: { searchParams: Promise<{ tagId?: string }> }) {
+  const { tagId } = await searchParams;
   const profile = await requireProfile();
   if (profile.role === "sector_manager") redirect("/dashboard");
   const sectors = await getSectors();
@@ -53,6 +59,7 @@ export default async function Manage() {
   let users: ManagedUser[] = [];
   let emails = "";
   let enabled = false;
+  let tags: z.infer<typeof tagSchema>[] = [];
   if (!demo) {
     try {
       surveys = await apiRequest("/surveys", {}, managedSurveySchema.array());
@@ -63,7 +70,9 @@ export default async function Manage() {
     questions = await apiRequest<Question[]>("/questions", {}, questionSchema.array());
     const settings = await apiRequest<{ notification_emails: string[]; notifications_enabled: boolean }>("/settings/notifications", {}, notificationSettingsSchema);
     emails = settings.notification_emails.join(", "); enabled = settings.notifications_enabled;
-    const feedback = await apiRequest<{ items: Complaint[] }>("/complaints?limit=50&offset=0", {}, z.object({ items: complaintSchema.array(), limit: z.number(), offset: z.number() })); complaints = feedback.items;
+    tags = await apiRequest("/tags", {}, tagSchema.array());
+    const selectedTag = tags.some((tag) => tag.id === tagId && tag.active) ? `&tagId=${tagId}` : "";
+    const feedback = await apiRequest<{ items: Complaint[] }>(`/complaints?limit=50&offset=0${selectedTag}`, {}, z.object({ items: complaintSchema.array(), limit: z.number(), offset: z.number() })); complaints = feedback.items;
     if (profile.role === "admin") users = await apiRequest<ManagedUser[]>("/users", {}, managedUserSchema.array());
   }
   const sectorOptions = sectors.map((s) => (
@@ -80,7 +89,7 @@ export default async function Manage() {
           <p>{profile.role === "admin" ? "Administração completa do sistema." : "Gestão de pesquisas e acompanhamento da Ouvidoria."}</p>
         </div>
       </div>
-      <section className="table-card">
+      <section className="table-card" id="surveys">
         <div className="section-heading">
           <div>
             <h2>Pesquisas criadas</h2>
@@ -123,7 +132,7 @@ export default async function Manage() {
           <p className="empty-state">Nenhuma pesquisa criada para exibir.</p>
         )}
       </section>
-      <div className="manage-grid">
+      <div className="manage-grid" id="sectors">
           <section className="management-card">
             <h2>Criar setor</h2>
             <ActionForm action={createSector} label="Criar setor" disabled={demo}>
@@ -169,7 +178,7 @@ export default async function Manage() {
             />
           </ActionForm>
         </section>
-        <section className="management-card">
+        <section className="management-card" id="questions">
           <h2>Adicionar pergunta</h2>
           <ActionForm action={createQuestion} label="Adicionar pergunta" disabled={demo}>
             <label htmlFor="question-sector">Onde exibir?</label>
@@ -192,6 +201,12 @@ export default async function Manage() {
             <p className="field-help">
               Perguntas setoriais vêm primeiro, depois as gerais e o NPS obrigatório.
             </p>
+            {tags.some((tag) => tag.active) && <div className="checkbox-group">
+              <p>Tags sugeridas para notas negativas</p>
+              {tags.filter((tag) => tag.active).map((tag) => <label key={tag.id}><input type="checkbox" name="tag_ids" value={tag.id} />{tag.label}</label>)}
+              <label htmlFor="question-trigger">Exibir até nota</label>
+              <select id="question-trigger" name="trigger_max_score" defaultValue="2"><option value="1">1 de 5</option><option value="2">2 de 5</option><option value="3">3 de 5</option><option value="4">4 de 5</option></select>
+            </div>}
           </ActionForm>
         </section>
       </div>
@@ -213,12 +228,25 @@ export default async function Manage() {
                 <p>{q.text}</p>
               </div>
               {q.kind === "rating" && (
-                <ActionForm action={archiveQuestion} label="Desativar" disabled={demo}>
-                  <input type="hidden" name="id" value={q.id} />
-                </ActionForm>
+                <div className="space-y-3">
+                  <ActionForm action={updateQuestionTags} label="Salvar tags" disabled={demo}>
+                    <input type="hidden" name="id" value={q.id} />
+                    <div className="checkbox-group">{tags.filter((tag) => tag.active).map((tag) => <label key={tag.id}><input type="checkbox" name="tag_ids" value={tag.id} defaultChecked={q.tags?.some((assigned) => assigned.id === tag.id)} />{tag.label}</label>)}</div>
+                    <label htmlFor={`trigger-${q.id}`}>Exibir até nota</label>
+                    <select id={`trigger-${q.id}`} name="trigger_max_score" defaultValue={String(Math.max(1, ...(q.tags ?? []).map((tag) => tag.triggerMaxScore)))}><option value="1">1 de 5</option><option value="2">2 de 5</option><option value="3">3 de 5</option><option value="4">4 de 5</option></select>
+                  </ActionForm>
+                  <ActionForm action={archiveQuestion} label="Desativar pergunta" disabled={demo}><input type="hidden" name="id" value={q.id} /></ActionForm>
+                </div>
               )}
             </article>
           ))}
+        </div>
+      </section>
+      <section className="table-card" id="tags">
+        <div className="section-heading"><div><h2>Tags predefinidas</h2><p>Cadastre, edite ou desative classificações. Tags históricas permanecem nos registros.</p></div></div>
+        <div className="manage-grid">
+          <section className="management-card"><h3>Nova tag</h3><ActionForm action={createTag} label="Cadastrar tag" disabled={demo}><label htmlFor="new-tag-label">Nome da tag</label><input id="new-tag-label" name="label" minLength={2} maxLength={100} required /></ActionForm></section>
+          {tags.map((tag) => <section className="management-card" key={tag.id}><ActionForm action={updateTag} label="Salvar alteração" disabled={demo}><input type="hidden" name="id" value={tag.id} /><label htmlFor={`tag-${tag.id}`}>Nome</label><input id={`tag-${tag.id}`} name="label" defaultValue={tag.label} maxLength={100} required /><label htmlFor={`tag-active-${tag.id}`}>Status</label><select id={`tag-active-${tag.id}`} name="active" defaultValue={String(tag.active)}><option value="true">Ativa</option><option value="false">Inativa</option></select></ActionForm></section>)}
         </div>
       </section>
         <>
@@ -250,7 +278,7 @@ export default async function Manage() {
                 <p className="field-help">A conta exigirá a troca da senha no primeiro acesso. Compartilhe a senha temporária por canal seguro.</p>
               </ActionForm>
             </section>}
-            <section className="management-card">
+            <section className="management-card" id="settings">
               <h2>Avisos para a administração</h2>
               <ActionForm action={saveSettings} label="Salvar preferências" disabled={demo}>
                 <label htmlFor="notification-emails">E-mails para avisos de notas 1 ou 2</label>
@@ -269,7 +297,7 @@ export default async function Manage() {
               </ActionForm>
             </section>
           </div>
-          {profile.role === "admin" && <section className="table-card">
+          {profile.role === "admin" && <section className="table-card" id="users">
             <div className="section-heading"><h2>Pessoas da equipe</h2></div>
             {users.length ? <div className="question-list">{users.map((user) => <article key={user.id}>
               <div><strong>{user.full_name}</strong><p>{user.email}</p></div>
@@ -277,12 +305,21 @@ export default async function Manage() {
             </article>)}</div> : <p className="empty-state">Nenhuma conta cadastrada.</p>}
           </section>}
           <section className="table-card">
+            <div id="ouvidoria" />
             <div className="section-heading">
               <div>
                 <h2>Ouvidoria</h2>
                 <p>50 registros mais recentes de avaliações com notas 1 ou 2.</p>
               </div>
             </div>
+            <form action="/dashboard/manage#ouvidoria" className="mb-4 flex flex-wrap items-end gap-3">
+              <label htmlFor="complaint-tag-filter">Filtrar por tag</label>
+              <select id="complaint-tag-filter" name="tagId" defaultValue={tagId ?? ""}>
+                <option value="">Todas as tags</option>
+                {tags.map((tag) => <option key={tag.id} value={tag.id}>{tag.label}{tag.active ? "" : " · inativa"}</option>)}
+              </select>
+              <button className="rounded-lg border px-4 py-2" type="submit">Filtrar</button>
+            </form>
             {complaints.length ? (
               <div className="complaint-list">
                 {complaints.map((c) => (
@@ -293,6 +330,7 @@ export default async function Manage() {
                       })}
                     </time>
                     <p>{c.comment || "Sem comentário informado."}</p>
+                    {c.tags.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Tags informadas">{c.tags.map((tag, index) => <span className="small-tag" key={`${tag.questionId}-${index}`}>{tag.label}{tag.description ? `: ${tag.description}` : ""}</span>)}</div>}
                     <p>Contato: {c.contact || "Não informado"}</p>
                     <ActionForm action={updateComplaint} label="Atualizar situação">
                       <input name="id" type="hidden" value={c.id} />
