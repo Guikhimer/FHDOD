@@ -22,12 +22,6 @@ test("optional answers, required NPS zero, successful submission", async ({ page
   });
 });
 test("low score opens optional complaint, tablet clears it after reset", async ({ page }) => {
-  const timestamps: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/surveys/pronto-atendimento") {
-      timestamps.push(request.postDataJSON().attendedAt);
-    }
-  });
   await page.goto("/p/pronto-atendimento?tablet=1");
   await page.getByRole("button", { name: "Aumentar texto" }).click();
   await expect.poll(() => page.locator(".survey-shell").evaluate((el) => getComputedStyle(el).getPropertyValue("--survey-font").trim())).toBe("20px");
@@ -55,8 +49,6 @@ test("low score opens optional complaint, tablet clears it after reset", async (
   await page.getByRole("radio", { name: "10", exact: true }).check();
   await page.getByRole("button", { name: "Enviar avaliação" }).click();
   await expect(page.getByRole("heading", { name: "Muito Obrigado pela sua Avaliação!" })).toBeVisible();
-  expect(timestamps).toHaveLength(2);
-  expect(Date.parse(timestamps[1]) - Date.parse(timestamps[0])).toBeGreaterThanOrEqual(21000);
 });
 test("mobile zoom, keyboard and automated WCAG checks", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -87,11 +79,11 @@ test("mobile zoom, keyboard and automated WCAG checks", async ({ page }) => {
   await page.getByRole("heading").focus();
   await page.screenshot({ path: "test-results/survey-mobile.png", fullPage: true });
 });
-test("submission preserves the device timestamp and retry identifier", async ({ page }) => {
+test("submission excludes device time and preserves its retry identifier", async ({ page }) => {
   const deviceTime = new Date("2026-11-26T10:30:45.123-03:00");
   await page.clock.setFixedTime(deviceTime);
   const ids: string[] = [];
-  const timestamps: string[] = [];
+  const timestamps: unknown[] = [];
   let release: (() => void) | undefined;
   await page.route("**/api/surveys/pronto-atendimento", async (route) => {
     ids.push(route.request().postDataJSON().submissionId);
@@ -120,7 +112,7 @@ test("submission preserves the device timestamp and retry identifier", async ({ 
   await expect(page.getByRole("heading", { name: "Muito Obrigado pela sua Avaliação!" })).toBeVisible();
   expect(ids).toHaveLength(2);
   expect(ids[0]).toBe(ids[1]);
-  expect(timestamps).toEqual([deviceTime.toISOString(), deviceTime.toISOString()]);
+  expect(timestamps).toEqual([undefined, undefined]);
 });
 test("dashboard, TV and Excel demonstration are reviewable", async ({ page }) => {
   await page.goto("/dashboard");

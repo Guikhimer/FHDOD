@@ -1,0 +1,80 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fhdod
+      POSTGRES_USER: fhdod_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}
+      FHDOD_RUNTIME_PASSWORD: ${FHDOD_RUNTIME_PASSWORD:?Set FHDOD_RUNTIME_PASSWORD in .env.docker}
+      FHDOD_MIGRATOR_PASSWORD: ${FHDOD_MIGRATOR_PASSWORD:?Set FHDOD_MIGRATOR_PASSWORD in .env.docker}
+    volumes:
+      - fhdod-postgres:/var/lib/postgresql/data
+      - ./docker/postgres-users.sql:/docker-entrypoint-initdb.d/01-users.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fhdod_bootstrap -d fhdod"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ../backend-FHDOD
+      dockerfile: Dockerfile
+    command: ["node", "dist/scripts/migrate.js"]
+    environment:
+      NODE_ENV: development
+      MIGRATION_DATABASE_URL: postgresql://fhdod_migrator:${FHDOD_MIGRATOR_PASSWORD:?Set FHDOD_MIGRATOR_PASSWORD in .env.docker}@db:5432/fhdod?sslmode=disable
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in .env.docker}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set REFRESH_TOKEN_SECRET in .env.docker}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../backend-FHDOD
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 3001
+      DATABASE_URL: postgresql://fhdod_runtime:${FHDOD_RUNTIME_PASSWORD:?Set FHDOD_RUNTIME_PASSWORD in .env.docker}@db:5432/fhdod?sslmode=disable
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Set ACCESS_TOKEN_SECRET in .env.docker}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set REFRESH_TOKEN_SECRET in .env.docker}
+      CORS_ORIGINS: http://localhost:3000
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    build: .
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: http://api:3001
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  fhdod-postgres:

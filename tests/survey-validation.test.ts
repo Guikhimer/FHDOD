@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { submissionSchema } from "@/lib/survey-validation";
 import { filterDates, parseFilters } from "@/lib/filters";
-const payload = { submissionId: "00000000-0000-4000-8000-000000000001", attendedAt: "2026-10-01T12:00:00.000Z", nps: 0, answers: [] };
+const payload = { submissionId: "00000000-0000-4000-8000-000000000001", nps: 0, answers: [] };
 describe("public submission boundary", () => {
   it("accepts NPS zero and no optional answers", () => {
     expect(submissionSchema.safeParse(payload).success).toBe(true);
+    expect("attendedAt" in submissionSchema.parse(payload)).toBe(false);
   });
   it("rejects missing NPS, out-of-range ratings and duplicate questions", () => {
     expect(submissionSchema.safeParse({ ...payload, nps: null }).success).toBe(false);

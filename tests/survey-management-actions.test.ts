@@ -34,7 +34,7 @@ describe("delete survey action", () => {
 
     expect(await deleteSurvey({}, form())).toEqual({ success: "Pesquisa excluída. As avaliações recebidas foram preservadas." });
     expect(apiRequest).toHaveBeenCalledExactlyOnceWith(`/surveys/${surveyId}`, { method: "DELETE" });
-    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/manage");
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/manage/[section]", "page");
     expect(revalidatePath).toHaveBeenCalledWith("/");
     expect(revalidatePath).toHaveBeenCalledWith("/p/[slug]", "page");
   });

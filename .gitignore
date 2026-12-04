@@ -4,6 +4,7 @@ out/
 coverage/
 .env*
 !.env.example
+!.env.docker.example
 *.tsbuildinfo
 test-results/
 playwright-report/

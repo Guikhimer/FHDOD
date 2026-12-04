@@ -9,6 +9,14 @@ import {
   ArrowUpRight,
   LogOut,
   ShieldCheck,
+  ClipboardCheck,
+  MessageSquareWarning,
+  Tags,
+  ScrollText,
+  FileSpreadsheet,
+  Users,
+  Building2,
+  Settings,
 } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { signOut } from "@/app/auth/actions";
@@ -24,10 +32,28 @@ export function DashboardShell({
 }) {
   const path = usePathname();
   const links = [
-    { href: "/dashboard", label: "Visão geral", icon: LayoutDashboard },
-    ...(profile.role === "sector_manager" ? [] : [{ href: "/dashboard/manage", label: "Pesquisas e gestão", icon: ClipboardList }]),
-    { href: "/tv-wall", label: "Painel TV", icon: Monitor },
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    ...(profile.role === "sector_manager"
+      ? []
+      : [
+          { href: "/dashboard/manage/surveys", label: "Formulários", icon: ClipboardCheck },
+          { href: "/dashboard/manage/questions", label: "Perguntas", icon: ClipboardList },
+          { href: "/dashboard/manage/tags", label: "Tags", icon: Tags },
+          { href: "/dashboard/manage/ouvidoria", label: "Ouvidoria", icon: MessageSquareWarning },
+          { href: "/dashboard", label: "Indicadores por setor", icon: LayoutDashboard },
+          { href: "/dashboard", label: "Exportações", icon: FileSpreadsheet },
+          { href: "/dashboard/manage/settings", label: "Configurações gerais", icon: Settings },
+          { href: "/dashboard/manage/sectors", label: "Setores", icon: Building2 },
+          ...(profile.role === "admin"
+            ? [
+                { href: "/dashboard/manage/users", label: "Usuários", icon: Users },
+                { href: "/dashboard/audit", label: "Auditoria", icon: ScrollText },
+              ]
+            : []),
+        ]),
+    { href: "/tv-wall", label: "TV Wall", icon: Monitor },
   ];
+  const currentLink = links.find((item) => item.href === path);
   if (path === "/dashboard/tv-wall") return <>{children}</>;
   return (
     <div className="dashboard-shell">
@@ -35,15 +61,15 @@ export function DashboardShell({
         <Brand dark />
         <div className="sidebar-caption">ESCUTAR PARA CUIDAR MELHOR</div>
         <nav aria-label="Área da equipe">
-          {links.map(({ href, label, icon: Icon }) => (
+          {links.map((item) => (
             <Link
-              key={href}
-              href={href}
-              className={path === href ? "active" : ""}
-              aria-current={path === href ? "page" : undefined}
+              key={item.href + item.label}
+              href={item.href}
+              className={item === currentLink ? "active" : ""}
+              aria-current={item === currentLink ? "page" : undefined}
             >
-              <Icon size={22} aria-hidden="true" />
-              {label}
+              <item.icon size={19} aria-hidden="true" />
+              {item.label}
             </Link>
           ))}
         </nav>
@@ -57,7 +83,13 @@ export function DashboardShell({
             </span>
             <div>
               <strong>{profile.full_name || "Equipe FHDOD"}</strong>
-              <small>{profile.role === "admin" ? "Admin" : profile.role === "ombudsman" ? "Ouvidoria" : "Gestor de setor"}</small>
+              <small>
+                {profile.role === "admin"
+                  ? "Admin"
+                  : profile.role === "ombudsman"
+                    ? "Ouvidoria"
+                    : "Gestor de setor"}
+              </small>
             </div>
           </div>
           {!demo && (
