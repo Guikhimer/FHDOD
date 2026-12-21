@@ -1,6 +1,6 @@
 # FHDOD — Pesquisa de satisfação
 
-Frontend Next.js para pesquisas de satisfação hospitalar. A aplicação usa a API REST independente FHDOD; o navegador não acessa PostgreSQL e não usa credenciais Supabase. A API é a única camada que se conecta ao PostgreSQL hospedado.
+Interface web para coleta de avaliações de satisfação hospitalar e acompanhamento de indicadores por período e setor. Inclui pesquisas públicas, modo totem e gestão de pesquisas para a equipe autorizada. Desenvolvida com Next.js, React e TypeScript. A aplicação usa a API REST independente FHDOD; o navegador não acessa PostgreSQL e não usa credenciais Supabase. A API é a única camada que se conecta ao PostgreSQL hospedado.
 
 ## Executar localmente
 
